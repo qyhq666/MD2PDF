@@ -1,0 +1,5 @@
+#!/bin/bash
+set -e
+root="$(dirname -- "$(readlink -f -- "$0")")"
+unset PYTHONPATH PYTHONHOME
+exec "$root/.venv/bin/python" -B "$root/cli.py" "$@"

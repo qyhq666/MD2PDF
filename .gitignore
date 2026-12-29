@@ -1,0 +1,55 @@
+# Local library, settings, generated launchers and personal agent preferences
+/PDF/
+/.state/
+/MD2PDF.desktop
+/AGENTS.md
+*.pdf
+*.PDF
+*.part
+*.log
+*.sqlite*
+*.db
+*.bak
+*.tmp
+*.old
+*.swp
+*.zip
+*.tar.*
+*.7z
+/backups/
+/logs/
+
+# Local notes and attachments
+/.obsidian/
+/img/
+/notes/
+/*.md
+!/README.md
+
+# Credentials and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.kdbx
+*.token
+
+# Python, editor and build output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.vscode/
+.idea/
+.DS_Store
+node_modules/
+/build/
+/dist/

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 178" width="720" height="178">
+  <title>三组读物的阅读完成率</title>
+  <rect width="720" height="178" rx="16" fill="#f2f7f6"/>
+  <g fill="#dae6e4">
+    <rect x="100" y="28" width="492" height="22" rx="6"/>
+    <rect x="100" y="78" width="492" height="22" rx="6"/>
+    <rect x="100" y="128" width="492" height="22" rx="6"/>
+  </g>
+  <g fill="#19776c">
+    <rect x="100" y="28" width="492" height="22" rx="6"/>
+    <rect x="100" y="78" width="393.6" height="22" rx="6"/>
+    <rect x="100" y="128" width="262.4" height="22" rx="6"/>
+  </g>
+  <g fill="#103e47" font-family="Noto Sans CJK SC,sans-serif" font-size="23" font-weight="bold">
+    <text x="24" y="47">散文</text>
+    <text x="24" y="97">历史</text>
+    <text x="24" y="147">科普</text>
+    <g text-anchor="end">
+      <text x="696" y="47">100%</text>
+      <text x="696" y="97">80%</text>
+      <text x="696" y="147">53.3%</text>
+    </g>
+  </g>
+</svg>

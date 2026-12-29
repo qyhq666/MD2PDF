@@ -1,0 +1,22 @@
+/* Loaded only for A4. The paginator reserves 16 mm below the text. */
+footer { bottom: 8mm; font-size: 8.5pt; color: #496173 }
+footer b { font-size: 8.5pt }
+.content > figure img, #source > figure img { max-width: 88% }
+h2.minor {
+  padding-bottom: .28em;
+  color: #10465e;
+  font-size: 1.32em;
+  border-bottom: 1.1pt solid #37898e;
+  margin-bottom: .15em;
+}
+h2.minor:first-child { margin-bottom: .15em }
+.page-range {
+  float: right;
+  text-align: right;
+  margin-right: .28em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #244c5a;
+}
+td .page-range { font-family: Arial, sans-serif; line-height: 1.32 }
+.page-locator { white-space: nowrap }

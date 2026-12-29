@@ -1,0 +1,64 @@
+*{box-sizing:border-box}
+body{margin:0;color:#192b3c;font:var(--size)/1.39 "Noto Sans CJK SC",sans-serif;font-synthesis:none;overflow-wrap:anywhere}
+#source,.content{width:calc(var(--w) - 2 * var(--x))}
+.page{position:relative;width:var(--w);height:calc(var(--h) - .25mm);padding:var(--y) var(--x) 0;break-after:page}
+.page:last-child{break-after:auto}
+.content,#source{display:flow-root}
+footer{position:absolute;bottom:1.9mm;left:var(--x);right:var(--x);display:flex;align-items:center;justify-content:space-between;font:7pt "Noto Sans CJK SC";color:#62798a;gap:8px}
+footer span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer b{font:600 7.2pt Arial;letter-spacing:.4px;color:#316377;white-space:nowrap}
+p,h1,h2,h3,h4,h5,h6,pre,figure,blockquote,ul,ol,hr{margin:0}
+.content>*,#source>*{padding-block: .13em}
+.content>:first-child{padding-top:0}
+h1,h2,h3,h4,h5,h6{font-weight:700;color:#124c68;line-height:1.32;text-wrap:pretty}
+h1,h2,h3{font-size:1.22em} h4,h5,h6{font-size:1.09em}
+.content>.major,#source>.major{padding-top:.55em;padding-bottom:.22em;border-bottom:1.2pt solid #37898e;margin:0;color:#10465e;font-size:1.22em}
+.content>.minor,#source>.minor{padding:.55em 0 .17em;color:#115d74}
+.content>.title,#source>.title{padding:0 0 .32em;font-size:1.47em;letter-spacing:-.02em;color:#103e56}
+.content>:first-child:is(.major,.minor){padding-top:0}
+strong{font-weight:700;color:#142f43}
+h1 strong,h2 strong,h3 strong,h4 strong{color:inherit}
+a{color:#0c667a;text-decoration:none}
+img{display:block;max-width:100%;max-height:var(--room);width:100%;height:auto;object-fit:contain;margin:auto}
+figure{line-height:0}
+#source>figure,.content>figure{padding:.24em 0}
+.content>.eq,#source>.eq{padding:.18em 0;line-height:1;text-align:center}
+.equation{display:block} mjx-container[jax="SVG"][display="true"]{margin:0!important}
+mjx-container svg{overflow:visible}
+.inline{font-size:.96em}
+pre,code{font: .87em/1.38 "DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace;color:#154e65;overflow-wrap:anywhere}
+code{background:#ebf3f6;border-radius:2pt;padding:0 .12em}
+pre code{font-size:1em;background:none;padding:0}
+.content>pre,#source>pre,.content>blockquote,#source>blockquote{background:#f1f6f8;border-left:2pt solid #50a4a5;padding:.45em .6em;white-space:pre-wrap;tab-size:4}
+pre .k,pre .kt,pre .nf{font-weight:bold;color:#125677}pre .c1{color:#537b67}pre .mf,pre .mi,pre .s{color:#a7471c}
+ul,ol{padding-left:1.45em}li{padding:.08em 0}li::marker{color:#20717e;font-weight:700}
+hr{border:none;border-top:1px solid #bfd3db}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:.838em;line-height:1.32}
+th,td{text-align:left;vertical-align:middle;padding:.26em .32em;border-bottom:.65pt solid #cedde3}
+th{background:#dfedf1;color:#164960;font-weight:700}
+tr:nth-child(even) td{background:#f4f8f9}
+td code,th code{font-size:.96em;background:none;padding:0}
+td:first-child{color:#164960}
+.tab{padding:.32em 0!important}
+.error{color:#a4371c}
+mjx-assistive-mml{display:none!important}
+mjx-container[jax="SVG"]{direction:ltr}
+mjx-container[jax="SVG"][display="true"]{display:block;text-align:center}
+mjx-container[jax="SVG"]>svg{overflow:visible;min-width:1px}
+.content>.eq,#source>.eq{padding:.26em 0}
+.eq svg{vertical-align:middle!important}
+
+/* Make the containing block, rather than the full page, the measure for math. */
+.inline{display:inline-block;vertical-align:baseline}
+.inline.multiline{display:inline;line-height:1.36}
+td [data-math],th [data-math],.record-field [data-math]{font-size:calc(var(--size)*.96)}
+.content>blockquote,#source>blockquote{white-space:normal}
+.content>.callout.warning,#source>.callout.warning{background:#fff6e8;border-color:#cc8839}
+blockquote p+p{padding-top:.32em}
+.content>h1.major,#source>h1.major{font-size:1.36em;padding-top:0}
+h3.minor{font-size:1.13em}
+a.unresolved{color:inherit}
+.content>.table-record,#source>.table-record{padding:.28em .1em;border-bottom:.65pt solid #c6d9de}
+.record-field{font-size:.88em;line-height:1.38}
+.record-field:first-child{font-weight:700;color:#14566b;font-size:.95em}
+.field-name{color:#296775;font-size:.88em;font-weight:600;background:#ecf4f5;margin-right:.52em;padding:0 .28em}
