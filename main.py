@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -45,6 +47,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.batch import MARKDOWN, natural_key, output_dir, scan_notes
 from core.bookshelf import reader_url, remember, send
 from core.exporter import MODES
 from core.library import (
@@ -57,6 +60,7 @@ from core.library import (
     transfer,
     valid_name,
 )
+from core.merge import merge_target
 
 CONF = STATE / "settings.json"
 USER = Qt.ItemDataRole.UserRole
@@ -70,8 +74,11 @@ def label(text, style="", wrap=False):
     return x
 
 
-def button(name, fn, style=""):
+def button(name, fn, style="", icon=None):
     b = QPushButton(name)
+    if icon:
+        b.setIcon(QIcon(str(ROOT / "assets" / icon)))
+        b.setIconSize(QSize(20, 20))
     b.setObjectName(style)
     b.clicked.connect(lambda checked=False: fn())
     b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -126,6 +133,12 @@ def cat(d):
     return "未分类" if d == "." else d
 
 
+def in_category(path, category):
+    if category == ".":
+        return path.parent == LIBRARY
+    return not category or path.is_relative_to(LIBRARY / category)
+
+
 def combo(dirs, selected):
     x = QComboBox()
     for d in dirs:
@@ -155,23 +168,120 @@ def confirm(parent, question):
     return box.clickedButton() is not None and box.clickedButton() != cancel
 
 
+def merge_dialog(parent, paths):
+    folders = {p.parent for p in paths}
+    category = (
+        paths[0].parent.relative_to(LIBRARY).as_posix()
+        if len(folders) == 1
+        else parent.current() or "."
+    )
+    win, box = dialog(parent, "合并 PDF", 540)
+    box.addWidget(label(f"已选 {len(paths)} 份，拖动或用按钮调整合并顺序。", "muted"))
+    files = QListWidget()
+    files.setObjectName("order")
+    files.setMinimumHeight(150)
+    files.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+    files.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+    files.setDefaultDropAction(Qt.DropAction.MoveAction)
+    for path in sorted(paths, key=lambda p: natural_key(p.name)):
+        text = path.name if len(folders) == 1 else str(path.relative_to(LIBRARY))
+        item = QListWidgetItem(QIcon(str(ROOT / "assets/pdf.svg")), text)
+        item.setToolTip(str(path))
+        item.setData(USER, str(path))
+        files.addItem(item)
+
+    def move(step):
+        pos = files.currentRow()
+        if pos >= 0 and 0 <= pos + step < files.count():
+            files.insertItem(pos + step, files.takeItem(pos))
+            files.setCurrentRow(pos + step)
+
+    order = QHBoxLayout()
+    box.addLayout(order, 1)
+    order.addWidget(files, 1)
+    controls = QVBoxLayout()
+    order.addLayout(controls)
+    up = button("上移", lambda: move(-1))
+    down = button("下移", lambda: move(1))
+    controls.addStretch()
+    controls.addWidget(up)
+    controls.addWidget(down)
+    controls.addStretch()
+
+    def update_order(*_):
+        up.setEnabled(files.currentRow() > 0)
+        down.setEnabled(0 <= files.currentRow() < files.count() - 1)
+
+    files.currentRowChanged.connect(update_order)
+    files.model().rowsMoved.connect(update_order)
+    files.setCurrentRow(0)
+    name = QLineEdit()
+    name.setText((Path(category).name or "文档") + "合集")
+    name.setClearButtonEnabled(True)
+    name.setPlaceholderText("输入合并后的文件名")
+    dest = combo(parent.dirs, category)
+    dest.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+    row(box, label("文件名称", "muted"), name)
+    row(box, label("保存分类", "muted"), dest).setStretch(1, 1)
+    keep = QCheckBox("保留原 PDF")
+    keep.setChecked(True)
+    box.addWidget(keep)
+
+    def accept():
+        try:
+            merge_target(LIBRARY, dest.currentData(), name.text())
+        except (ValueError, OSError) as exc:
+            warn(win, exc)
+            name.setFocus()
+            return
+        if not keep.isChecked() and not confirm(
+            win, f"合并成功后，将所选的 {files.count()} 份原 PDF 移到电脑回收站？"
+        ):
+            return
+        win.accept()
+
+    row(box, None, button("取消", win.reject), button("开始合并", accept, "primary"))
+    name.selectAll()
+    name.setFocus()
+    if win.exec():
+        ordered = [files.item(i).data(USER) for i in range(files.count())]
+        return ordered, dest.currentData(), name.text(), keep.isChecked()
+
+
+class Scan(QThread):
+    def __init__(self, root):
+        super().__init__()
+        self.root = root
+        self.error = None
+
+    def run(self):
+        try:
+            self.paths = scan_notes(self.root)
+        except Exception as exc:
+            self.error = str(exc)
+
+
 class Exports(QThread):
     update = Signal(str)
 
-    def __init__(self, paths, dest, mode):
+    def __init__(self, paths, dest, mode, root=None, flat=False):
         super().__init__()
         self.paths = paths
         self.dest = dest
         self.mode = mode
+        self.root = root
+        self.flat = flat
         self.reports = []
         self.errors = []
 
     def run(self):
         for i, path in enumerate(self.paths, 1):
+            title = str(path.relative_to(self.root)) if self.root else path.name
             try:
                 self.update.emit(
-                    f"{i}/{len(self.paths)}  ·  解析图片、公式与分页  ·  {path.name}"
+                    f"{i}/{len(self.paths)}  ·  解析图片、公式与分页  ·  {title}"
                 )
+                dest = output_dir(self.dest, path, self.root, self.flat)
                 result = subprocess.run(
                     [
                         sys.executable,
@@ -180,9 +290,10 @@ class Exports(QThread):
                         "core.exporter",
                         str(path.resolve()),
                         "--out",
-                        str(self.dest),
+                        str(dest),
                         "--mode",
                         self.mode,
+                        *(["--root", str(self.root)] if self.root else []),
                     ],
                     cwd=ROOT,
                     capture_output=True,
@@ -195,7 +306,31 @@ class Exports(QThread):
                 report = json.loads(result.stdout)
                 self.reports.append(report)
             except Exception as exc:
-                self.errors.append(path.name + "  ·  " + str(exc))
+                self.errors.append(title + "  ·  " + str(exc))
+
+
+class Merge(QThread):
+    def __init__(self, paths, category, name, keep):
+        super().__init__()
+        self.params = dict(
+            paths=paths, category=category, name=name, keep=keep, base=LIBRARY
+        )
+        self.error = None
+
+    def run(self):
+        try:
+            result = subprocess.run(
+                [sys.executable, "-B", "-m", "core.merge"],
+                input=json.dumps(self.params, default=str),
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode:
+                raise ValueError(result.stderr.strip() or "合并进程意外退出")
+            self.report = json.loads(result.stdout)
+        except Exception as exc:
+            self.error = str(exc)
 
 
 class Transfer(QThread):
@@ -349,15 +484,15 @@ class Library(QMainWindow):
         body.setSpacing(16)
         self.heading = label("全部资料", "title")
         self.count = label("", "tag")
-        self.convert = button("＋  导出 Markdown", self.choose, "primary")
-        row(
-            body,
-            self.heading,
-            self.count,
-            None,
-            button("导入 PDF", self.import_files),
-            self.convert,
-        )
+        self.header = QHBoxLayout()
+        body.addLayout(self.header)
+        row(self.header, self.heading, self.count, None)
+        self.import_pdf = button("导入 PDF", self.import_files)
+        self.folder = button("导出文件夹", self.choose_folder, icon="folder.svg")
+        self.folder.setToolTip("递归导出此文件夹及子文件夹中的 Markdown 笔记")
+        self.convert = button("＋ 导出 Markdown", self.choose, "primary")
+        self.merge = button("合并 PDF", self.merge_files, "merge", "merge.svg")
+        row(self.header, None, self.import_pdf, self.folder, self.convert, self.merge)
         self.search = QLineEdit()
         self.search.setPlaceholderText("搜索文件名或分类")
         self.search.setClearButtonEnabled(True)
@@ -388,7 +523,7 @@ class Library(QMainWindow):
             QSizePolicy.Policy.Ignored,
             QSizePolicy.Policy.Ignored,
         )
-        self.paper.setStyleSheet("background:#fff;border:1px solid #dfebe6")
+        self.paper.setStyleSheet("background:#fff;border:1px solid #d4e4f7")
         preview.addWidget(self.paper, 1)
         row(preview, self.prev, None, self.page_num, None, self.next)
         area.addWidget(self.panel)
@@ -413,7 +548,7 @@ class Library(QMainWindow):
         table.doubleClicked.connect(lambda _: self.action("打开"))
         table.itemSelectionChanged.connect(self.selected)
         self.stack.addWidget(table)
-        self.empty = label("", "muted")
+        self.empty = label("", "empty")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.stack.addWidget(self.empty)
         self.actions = [
@@ -431,7 +566,7 @@ class Library(QMainWindow):
         self.bar.hide()
         body.addWidget(self.bar)
         self.status = label(
-            "可拖入 Markdown 笔记或 PDF。双击文档即可阅读。", "status", True
+            "拖入笔记、文件夹或 PDF。按 Ctrl 或 Shift 多选后，可在右上角合并。", "status", True
         )
         body.addWidget(self.status)
         self.files = []
@@ -469,6 +604,10 @@ class Library(QMainWindow):
         count = len(self.selected_paths())
         busy = self.delivery is not None or self.worker is not None
         self.convert.setEnabled(not busy)
+        self.folder.setEnabled(not busy)
+        self.import_pdf.setEnabled(not busy)
+        self.merge.setVisible(count >= 2)
+        self.merge.setEnabled(count >= 2 and not busy)
         self.actions[0].setEnabled(count > 0 and not busy)
         self.actions[0].setText(f"传到手机 ({count})" if count > 1 else "传到手机")
         for b in self.actions[1:]:
@@ -507,6 +646,11 @@ class Library(QMainWindow):
             self.table.horizontalHeader().setMinimumHeight(round(3 * pt))
             for i, k in enumerate([8.4, 7.9, 10.65], 1):
                 self.table.setColumnWidth(i, round(k * pt))
+        self.header.setDirection(
+            QBoxLayout.Direction.TopToBottom
+            if w - self.sidebar.width() < 55 * pt + 170
+            else QBoxLayout.Direction.LeftToRight
+        )
         ideal = round((h - 165 - 10 * pt) / 1.9) + 30
         # Let portrait previews grow with the screen. Preserve room for file names.
         panel = min(max(round(15.5 * pt + 40), ideal), round(w * 0.38))
@@ -575,6 +719,8 @@ class Library(QMainWindow):
             self.next.setEnabled(False)
 
     def refresh(self, force=False, category=None, path=None):
+        if not force and self.worker:
+            return
         try:
             dirs, files = catalogue()
             stamp = (dirs, [(f, f.stat().st_mtime_ns, f.stat().st_size) for f in files])
@@ -587,9 +733,18 @@ class Library(QMainWindow):
         active = category if category is not None else self.current()
         self.nav.blockSignals(True)
         self.nav.clear()
+        counts = Counter()
+        counts[""] = len(files)
+        for f in files:
+            relative = f.relative_to(LIBRARY)
+            if relative.parent == Path("."):
+                counts["."] += 1
+            else:
+                for parent in relative.parents:
+                    if parent.parts:
+                        counts[parent.as_posix()] += 1
         for d in ["", *dirs]:
-            count = sum(f.parent == LIBRARY / d for f in files) if d else len(files)
-            it = QListWidgetItem(f"{cat(d) if d else '全部资料'}   {count}")
+            it = QListWidgetItem(f"{cat(d) if d else '全部资料'}   {counts[d]}")
             it.setData(USER, d)
             it.setToolTip(cat(d) if d else "全部资料")
             self.nav.addItem(it)
@@ -612,7 +767,7 @@ class Library(QMainWindow):
         self.table.setRowCount(0)
         index = 0
         for f in self.files:
-            if d and f.parent != LIBRARY / d:
+            if not in_category(f, d):
                 continue
             if text not in str(f.relative_to(LIBRARY)).casefold():
                 continue
@@ -740,10 +895,71 @@ class Library(QMainWindow):
             self,
             "选择 Markdown 笔记",
             self.cfg.get("last", str(Path.home() / "Documents")),
-            "Markdown (*.md *.MD *.markdown)",
+            "Markdown (*.md *.MD *.markdown *.MARKDOWN)",
         )
         if paths:
             self.export_files(list(map(Path, paths)))
+
+    def choose_folder(self):
+        root = QFileDialog.getExistingDirectory(
+            self, "选择笔记文件夹", self.cfg.get("last", str(Path.home() / "Documents"))
+        )
+        if root:
+            self.scan_folder(Path(root))
+
+    def scan_folder(self, root):
+        if self.worker or self.delivery:
+            return
+        self.worker = Scan(root.absolute())
+        self.worker.finished.connect(self.scanned)
+        self.status.setText(f"正在查找「{root.name}」及子目录中的 Markdown 笔记…")
+        self.bar.show()
+        self.selected()
+        self.worker.start()
+
+    def scanned(self):
+        job = self.worker
+        self.worker = None
+        self.bar.hide()
+        self.selected()
+        job.deleteLater()
+        if job.error:
+            self.status.setText(job.error)
+            return
+        self.status.setText(f"在「{job.root.name}」中找到 {len(job.paths)} 份笔记")
+        self.export_files(job.paths, job.root)
+
+    def merge_files(self):
+        paths = self.selected_paths()
+        if len(paths) < 2 or self.worker or self.delivery:
+            return
+        options = merge_dialog(self, paths)
+        if not options:
+            return
+        self.worker = Merge(*options)
+        self.worker.finished.connect(self.merged)
+        self.status.setText(f"正在合并 {len(paths)} 份 PDF…")
+        self.bar.show()
+        self.selected()
+        self.worker.start()
+
+    def merged(self):
+        job = self.worker
+        self.worker = None
+        self.bar.hide()
+        self.selected()
+        job.deleteLater()
+        if job.error:
+            self.status.setText("合并未完成")
+            warn(self, job.error)
+            return
+        report = job.report
+        path = Path(report["output"])
+        self.search.clear()
+        self.refresh(True, str(path.parent.relative_to(LIBRARY)), path)
+        self.status.setText(f"已合并为「{path.name}」 · 共 {report['pages']} 页")
+        if report["warnings"]:
+            warn(self, "\n".join(report["warnings"]))
 
     def import_files(self, paths=None):
         if not paths:
@@ -770,24 +986,34 @@ class Library(QMainWindow):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
+        if self.worker or self.delivery:
+            return
         files = [
             Path(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()
         ]
+        if any(f.is_dir() for f in files):
+            if len(files) == 1:
+                self.scan_folder(files[0])
+            else:
+                warn(self, "递归导出请一次拖入一个文件夹")
+            return
         pdf = [f for f in files if f.suffix.lower() == ".pdf"]
-        md = [f for f in files if f.suffix.lower() in (".md", ".markdown")]
+        md = [f for f in files if f.suffix.lower() in MARKDOWN]
         if pdf:
             self.import_files(pdf)
         if md:
             self.export_files(md)
 
-    def export_files(self, paths):
+    def export_files(self, paths, root=None):
         if self.worker or self.delivery:
             warn(self, "请等当前任务完成后再导出")
             return
-        d, b = dialog(self, "导出 Markdown", 460)
+        d, b = dialog(self, "导出文件夹" if root else "导出 Markdown", 460)
         b.addWidget(
             label(
-                paths[0].name + (f" 等 {len(paths)} 份笔记" if len(paths) > 1 else ""),
+                f"{root.name}  ·  含子目录共 {len(paths)} 份笔记"
+                if root
+                else paths[0].name + (f" 等 {len(paths)} 份笔记" if len(paths) > 1 else ""),
                 "h2",
                 True,
             )
@@ -799,7 +1025,8 @@ class Library(QMainWindow):
             (
                 x
                 for x in self.dirs
-                if x != "." and paths[0].stem.casefold().startswith(x.casefold())
+                if x != "."
+                and (root or paths[0]).stem.casefold().startswith(x.casefold())
             ),
             self.cfg.get("category", "."),
         )
@@ -811,6 +1038,10 @@ class Library(QMainWindow):
         b.addWidget(c)
         b.addWidget(label("阅读版式", "muted"))
         b.addWidget(m)
+        tree = QCheckBox("在所选分类下保留子文件夹结构")
+        tree.setChecked(self.cfg.get("tree", True))
+        if root:
+            b.addWidget(tree)
         auto = QCheckBox("完成后打开所在文件夹")
         auto.setChecked(self.cfg.get("open", True))
         b.addWidget(auto)
@@ -818,14 +1049,19 @@ class Library(QMainWindow):
         if not d.exec():
             return
         self.cfg.update(
-            last=str(paths[0].parent),
+            last=str(root or paths[0].parent),
+            tree=tree.isChecked(),
             mode=m.currentText(),
             category=c.currentData(),
             open=auto.isChecked(),
         )
         self.save()
         self.worker = Exports(
-            paths, directory(LIBRARY, c.currentData()), m.currentText()
+            paths,
+            directory(LIBRARY, c.currentData()),
+            m.currentText(),
+            root,
+            not tree.isChecked(),
         )
         self.worker.update.connect(self.status.setText)
         self.worker.finished.connect(self.finished)
@@ -843,12 +1079,13 @@ class Library(QMainWindow):
             last = reports[-1]
             path = Path(last["output"])
             self.search.clear()
-            self.refresh(True, self.cfg["category"], path)
+            category = self.cfg["category"]
+            self.refresh(True, category if in_category(path, category) else "", path)
             self.status.setText(
                 f"已导出 {len(reports)} 份  ·  合计 {sum(r['pages'] for r in reports)} 页，{sum(r['images'] for r in reports)} 张图片，{sum(r['math'] for r in reports)} 个公式"
             )
             if self.cfg["open"]:
-                show_path(path.parent)
+                show_path(job.dest)
         else:
             self.status.setText("导出未完成")
         info = job.errors + [
@@ -936,7 +1173,7 @@ class Library(QMainWindow):
 
     def closeEvent(self, event):
         if self.worker or self.delivery:
-            self.status.setText("请等待本次导出或传书完成后退出")
+            self.status.setText("请等待当前任务完成后退出")
             event.ignore()
             return
         self.timer.stop()

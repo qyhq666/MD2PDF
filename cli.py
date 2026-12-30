@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from core.batch import output_dir, scan_notes
 from core.exporter import export
 from core.library import LIBRARY, directory
 
@@ -22,7 +23,10 @@ def parse_args(argv):
         description="将一份或多份 Markdown 离线导出为 PDF。保留原文件，同名 PDF 自动编号。",
         allow_abbrev=False,
     )
-    parser.add_argument("sources", nargs="+", type=Path, metavar="笔记.md")
+    parser.add_argument("sources", nargs="+", type=Path, metavar="笔记或文件夹")
+    parser.add_argument(
+        "--flat", action="store_true", help="递归导出时将所有 PDF 放在同一目录"
+    )
     dest = parser.add_mutually_exclusive_group()
     dest.add_argument(
         "--category", default=".", metavar="分类", help="资料库内的分类，默认为未分类"
@@ -42,11 +46,10 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
-def convert(source, dest, mode):
-    source = source.expanduser().absolute()
+def convert(source, dest, mode, root=None):
     if not source.is_file():
         raise ValueError(f"找不到笔记或路径不是普通文件 {source}")
-    report = export(source, dest, PRESETS[mode])
+    report = export(source, dest, PRESETS[mode], root=root)
     return {
         "ok": True,
         "source": str(source),
@@ -89,12 +92,8 @@ def main(argv):
         return 2
 
     results = []
-    for src in args.sources:
-        try:
-            item = convert(src, dest, args.mode)
-        # A bad note must not prevent later conversions in the batch.
-        except Exception as exc:
-            item = {"ok": False, "source": str(src.absolute()), "error": str(exc)}
+
+    def record(item):
         results.append(item)
         if not args.json:
             if item["ok"]:
@@ -104,7 +103,23 @@ def main(argv):
                 for message in item["warnings"]:
                     print(f"请检查  {message}", file=sys.stderr)
             else:
-                print(f"{src}  ·  {item['error']}", file=sys.stderr)
+                print(f"{item['source']}  ·  {item['error']}", file=sys.stderr)
+
+    for arg in args.sources:
+        try:
+            source = arg.expanduser().absolute()
+            root = source if source.is_dir() else None
+            notes = scan_notes(root) if root else [source]
+        except (OSError, ValueError, RuntimeError) as exc:
+            record({"ok": False, "source": str(arg), "error": str(exc)})
+            continue
+        for src in notes:
+            try:
+                folder = output_dir(dest, src, root, args.flat)
+                record(convert(src, folder, args.mode, root))
+            except Exception as exc:
+                record({"ok": False, "source": str(src), "error": str(exc)})
+
     ok = all(item["ok"] for item in results)
     if args.json:
         print(

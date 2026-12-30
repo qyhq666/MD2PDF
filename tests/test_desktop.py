@@ -157,3 +157,119 @@ class Desktop(unittest.TestCase):
         self.interact(clear)
         self.assertEqual(json.loads(self.conf.read_text())["addresses"], [])
         self.assertEqual(self.send.call_count, 4)
+
+    def wait_for_job(self):
+        for _ in range(900):
+            if self.window.worker is None:
+                return
+            QTest.qWait(30)
+        self.fail("任务未在规定时间内完成")
+
+    def test_merge_reorder_and_keep_in_same_folder(self):
+        w = self.window
+        self.assertFalse(w.merge.isVisible())
+        target = ui.LIBRARY / "课程/阅读"
+        target.mkdir(parents=True)
+        for i, n in enumerate((1, 10, 2)):
+            (ui.LIBRARY / f"资料{i}.pdf").rename(target / f"笔记{n}.pdf")
+        w.refresh(True, "课程")
+        self.assertEqual(w.table.rowCount(), 3)
+        self.assertIn("3", w.nav.currentItem().text())
+        w.table.selectAll()
+        self.assertTrue(w.merge.isVisible())
+        errors = []
+
+        def configure():
+            d = self.app.activeModalWidget()
+            try:
+                files = d.findChild(ui.QListWidget)
+                self.assertEqual(
+                    [files.item(i).text() for i in range(3)],
+                    ["笔记1.pdf", "笔记2.pdf", "笔记10.pdf"],
+                )
+                self.assertTrue(d.findChild(ui.QCheckBox).isChecked())
+                self.assertEqual(d.findChild(ui.QComboBox).currentData(), "课程/阅读")
+                d.findChild(ui.QLineEdit).setText("整本.PDF")
+                buttons = {b.text(): b for b in d.findChildren(ui.QPushButton)}
+                buttons["下移"].click()
+                self.assertEqual(files.item(0).text(), "笔记2.pdf")
+                buttons["开始合并"].click()
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                if d.isVisible():
+                    d.reject()
+
+        with patch.object(ui, "warn") as warn:
+            QTimer.singleShot(0, configure)
+            w.merge.click()
+            self.wait_for_job()
+            warn.assert_not_called()
+        if errors:
+            raise errors[0]
+        self.assertEqual(w.selected_path(), target / "整本.pdf")
+        self.assertEqual(len(list(target.glob("*.pdf"))), 4)
+        with pymupdf.open(w.selected_path()) as doc:
+            self.assertEqual(doc.get_toc(), [
+                [1, "笔记2", 1], [1, "笔记1", 3], [1, "笔记10", 5]
+            ])
+        self.assertFalse(w.merge.isVisible())
+
+    def test_confirm_before_discarding_originals(self):
+        w = self.window
+        w.table.selectAll()
+
+        def cancel():
+            d = self.app.activeModalWidget()
+            d.findChild(ui.QCheckBox).setChecked(False)
+            buttons = {b.text(): b for b in d.findChildren(ui.QPushButton)}
+            buttons["开始合并"].click()
+            buttons["取消"].click()
+
+        with patch.object(ui, "confirm", return_value=False) as confirm:
+            QTimer.singleShot(0, cancel)
+            w.merge.click()
+            confirm.assert_called_once()
+        self.assertIsNone(w.worker)
+        self.assertEqual(len(list(ui.LIBRARY.glob("*.pdf"))), 3)
+
+    def test_recursive_export_button(self):
+        w = self.window
+        src = ui.LIBRARY / "来源"
+        (src / "资料").mkdir(parents=True)
+        (src / "资料/第一节.md").write_text("# 第一节")
+        (ui.LIBRARY / "输出").mkdir()
+        w.refresh(True, "输出")
+        errors = []
+
+        def configure():
+            d = self.app.activeModalWidget()
+            if not d:
+                if w.worker:
+                    QTimer.singleShot(10, configure)
+                return
+            try:
+                tree, auto = d.findChildren(ui.QCheckBox)
+                self.assertTrue(tree.isChecked())
+                auto.setChecked(False)
+                buttons = {b.text(): b for b in d.findChildren(ui.QPushButton)}
+                buttons["开始导出"].click()
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                if d.isVisible():
+                    d.reject()
+
+        with (
+            patch.object(ui.QFileDialog, "getExistingDirectory", return_value=str(src)),
+            patch.object(ui, "warn") as warn,
+        ):
+            QTimer.singleShot(0, configure)
+            w.folder.click()
+            self.wait_for_job()
+            warn.assert_not_called()
+        if errors:
+            raise errors[0]
+        self.assertEqual(w.current(), "输出")
+        self.assertEqual(w.selected_path(), ui.LIBRARY / "输出/资料/第一节.pdf")
+        self.assertTrue(w.selected_path().is_file())

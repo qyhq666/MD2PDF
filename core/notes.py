@@ -34,11 +34,15 @@ PARTS = re.compile(
 
 
 class Note:
-    def __init__(self, path):
+    def __init__(self, path, root=None):
         self.path = Path(path).resolve()
         self.home = self.path.parent
+        # A selected folder can provide shared images to notes in its subfolders.
+        fallback = Path(root).resolve() if root else self.home
+        if not self.path.is_relative_to(fallback):
+            raise ValueError("笔记不在所选文件夹内")
         self.vault = next(
-            (p for p in self.path.parents if (p / ".obsidian").is_dir()), self.home
+            (p for p in self.path.parents if (p / ".obsidian").is_dir()), fallback
         )
         self.prefix = "MD" + secrets.token_hex(10) + "X"
         self.tokens = []

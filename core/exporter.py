@@ -19,11 +19,11 @@ MODES = {
 }
 
 
-def export(src, directory, mode="手机紧凑", progress=lambda msg: None):
+def export(src, directory, mode="手机紧凑", progress=lambda msg: None, *, root=None):
     src = Path(src)
     if src.suffix.lower() not in (".md", ".markdown"):
         raise ValueError("请选择 Markdown 文件")
-    note = Note(src)
+    note = Note(src, root)
     progress("解析笔记和插图")
     content = note.render()
     w, h, x, y, size = MODES[mode]
@@ -120,10 +120,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("--out", type=Path, default=LIBRARY)
+    parser.add_argument("--root", type=Path)
     parser.add_argument("--mode", choices=MODES, default=next(iter(MODES)))
     args = parser.parse_args()
     print(
         json.dumps(
-            export(args.source, args.out, args.mode), ensure_ascii=False, indent=2
+            export(args.source, args.out, args.mode, root=args.root),
+            ensure_ascii=False,
+            indent=2,
         )
     )

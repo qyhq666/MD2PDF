@@ -1,37 +1,44 @@
-QWidget {color:#1d3438;font:10.5pt "Noto Sans CJK SC";selection-background-color:#147267;selection-color:white}
-QMainWindow,QDialog,QWidget#main {background:#ffffff}
-QFrame#side {background:#f3f7f6;border:0;border-right:1px solid #e2eae7}
-QLabel#brand {font: bold 16pt "DejaVu Sans";color:#115d56}
-QLabel#title {font-size:17pt;font-weight:bold;color:#142f30}
+QWidget {color:#183956;font:10.5pt "Noto Sans CJK SC";selection-background-color:#2469c9;selection-color:white}
+QMainWindow,QDialog,QWidget#main {background:#f1f7ff}
+QFrame#side {background:#e0efff;border:0;border-right:1px solid #c9def5}
+QLabel#brand {font:bold 16pt "DejaVu Sans";color:#1653a2}
+QLabel#title {font-size:17pt;font-weight:bold;color:#102f57}
 QLabel#h2 {font-size:12pt;font-weight:bold}
-QLabel#muted {font-size:9.5pt;color:#516e71}
-QLabel#tag {font-size:9.5pt;color:#14635c;background:#e2f2ed;border-radius:6px;padding:5px 9px}
-QLabel#status {color:#36605b;font-size:9.5pt}
-QPushButton,QComboBox,QLineEdit{border-radius:7px;border:1px solid #ceddd9;background:#fff;padding:7px 12px;min-height:21px}
-QPushButton:hover,QComboBox:hover,QLineEdit:focus{border-color:#479889;background:#f4faf8}
-QPushButton:pressed {background:#e5f2ee}
-QPushButton:disabled{color:#839593;background:#f1f4f3}
-QPushButton#primary{background:#11685d;color:#fff;border:1px solid #11685d;font-weight:bold;padding:8px 17px}
-QPushButton#primary:hover{background:#09594e}
-QPushButton#primary:disabled{background:#aac4bd;border:1px solid #aac4bd}
-QPushButton#flat{color:#22665f;border:1px solid transparent;background:transparent;text-align:left;padding:6px}
-QPushButton#flat:hover{background:#dfefea}
-QPushButton#danger{color:#a14131}
+QLabel#muted {font-size:9.5pt;color:#496787}
+QLabel#tag {font-size:9.5pt;color:#1555a2;background:#d9eaff;border-radius:7px;padding:5px 10px}
+QLabel#status {color:#3d6289;font-size:9.5pt}
+QPushButton,QComboBox,QLineEdit{border-radius:8px;border:1px solid #c1d7ef;background:#fff;padding:7px 12px;min-height:21px}
+QPushButton:hover,QComboBox:hover,QLineEdit:focus{border-color:#649de4;background:#f8fbff}
+QPushButton:pressed {background:#dcecff}
+QPushButton:disabled{color:#7b92ab;background:#e9f1fa;border-color:#d6e4f4}
+QPushButton#primary{background:#2265c5;color:#fff;border:1px solid #2265c5;font-weight:bold;padding:7px 14px}
+QPushButton#primary:hover{background:#1855ac}
+QPushButton#primary:disabled{background:#98b9dc;border-color:#98b9dc}
+QPushButton#merge{color:#1554ab;background:#dbeaff;border:1px solid #96bff1;font-weight:bold}
+QPushButton#merge:hover{background:#c9e1ff;border-color:#5b99dc}
+QPushButton#merge:disabled{color:#6588b0;background:#e5effb}
+QPushButton#flat{color:#1e5b9e;border:1px solid transparent;background:transparent;text-align:left;padding:6px}
+QPushButton#flat:hover{background:#cde4fe}
+QPushButton#flat:disabled{color:#7a92ab}
+QPushButton#danger:enabled{color:#ae3e39}
 QListWidget,QTableWidget{background:transparent;border:0;outline:none}
-QListWidget::item{min-height:30px;border-radius:7px;padding:5px 10px;margin:1px 0}
-QListWidget::item:selected{background:#dceee8;color:#115f54;font-weight:bold}
-QListWidget::item:hover:!selected {background:#e8f1ee}
-QTableWidget::item{border-bottom:1px solid #e2ebe8;padding:6px}
-QTableWidget::item:selected{background:#e5f4ef;color:#124e47}
-QHeaderView::section {background:#f2f6f5;border:0;color:#4e6967;font-size:9.5pt;padding:7px;text-align:left}
-QHeaderView{background:#f2f6f5;border:0}
-QFrame#card{background:#f3f8f6;border:1px solid #deebe7;border-radius:10px}
-QProgressBar{height:6px;border:0;background:#ebf2ef;border-radius:3px}
-QProgressBar::chunk{background:#188775;border-radius:3px}
-QCheckBox{spacing:7px}
-QToolTip,QMenu,QComboBox QAbstractItemView {background:white;color:#1d3438;border:1px solid #cddfd9;padding:5px}
+QTableWidget,QListWidget#order,QLabel#empty{background:#fff;border:1px solid #d4e4f7;border-radius:10px;padding:1px}
+QListWidget#order{padding:5px}
+QListWidget::item{min-height:30px;border-radius:7px;padding:6px 10px;margin:1px 0}
+QListWidget::item:selected{background:#bedcff;color:#114c9e;font-weight:bold}
+QListWidget::item:hover:!selected {background:#d2e8ff}
+QTableWidget::item{border-bottom:1px solid #e1ecf8;padding:6px}
+QTableWidget::item:hover:!selected{background:#f3f8ff}
+QTableWidget::item:selected{background:#dcecff;color:#12478e}
+QHeaderView::section {background:#e9f3ff;border:0;color:#405f84;font-size:9.5pt;padding:7px;text-align:left}
+QHeaderView{background:#e9f3ff;border:0}
+QFrame#card{background:#ffffff;border:1px solid #d4e4f7;border-radius:10px}
+QProgressBar{height:6px;border:0;background:#dcecff;border-radius:3px}
+QProgressBar::chunk{background:#2972d6;border-radius:3px}
+QCheckBox{spacing:8px}
+QToolTip,QMenu,QComboBox QAbstractItemView {background:white;color:#183956;border:1px solid #c1d7ef;padding:5px}
 QMenu::item{padding:7px 20px}
-QMenu::item:selected{background:#e5f4ef}
+QMenu::item:selected{background:#dcecff}
 QComboBox {padding-right:40px}
 QComboBox::drop-down {subcontrol-origin:padding;subcontrol-position:top right;width:38px;border:0}
 QComboBox::down-arrow {image:url(assets/chevron.svg);width:16px;height:10px}
