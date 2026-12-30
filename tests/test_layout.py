@@ -10,6 +10,13 @@ from core.exporter import export
 from core.notes import Note
 
 
+EVALUATIONS = (
+    r"A=\left.\frac{\partial f}{\partial x}\right\vert_{x_0},\qquad "
+    r"B=\left.\frac{\partial g}{\partial y}\right\vert_{y_0},\qquad "
+    r"C=\left.\frac{\partial h}{\partial z}\right\vert_{z_0},\qquad S=A+B+C."
+)
+
+
 class MobileLayout(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -88,6 +95,55 @@ class MobileLayout(unittest.TestCase):
             for page in doc:
                 self.assertEqual(page.get_text().count("编号"), 1)
             self.assertEqual(sum(p.get_text().count("测试条件") for p in doc), 80)
+
+    def test_wrapped_stretchy_bars_and_scripted_fences_preserve_ink(self):
+        # Each evaluation bar contains a nested SVG. The transposed vectors
+        # should break at the comma between them, not after a lone variable.
+        note = (
+            "# 示例\n\n$$\n" + EVALUATIONS.replace(r"\vert", "|") + "\n$$\n\n"
+            r"$$" "\n"
+            r"u=(a_1+b_1,a_2+b_2,a_3+b_3)^T,\qquad "
+            r"v=(c_1+d_1,c_2+d_2,c_3+d_3)^T ."
+            "\n$$\n"
+        )
+        marks = []
+        for mode, wraps in [("手机紧凑", 2), ("A4 打印", 0)]:
+            result = self.render(note, mode)
+            self.assertFalse(result["warnings"])
+            self.assertFalse(result["small"])
+            self.assertEqual((result["math"], result["wrapped"]), (2, wraps))
+            with pymupdf.open(result["output"]) as doc:
+                self.assertEqual(len(doc), 1)
+                ink = [box for op, box in doc[0].get_bboxlog() if op == "fill-path"]
+                self.assertGreater(len(ink), 40)
+                self.assertTrue(all(9 <= b[0] < b[2] <= doc[0].rect.width - 9 for b in ink))
+                marks.append(len(ink))
+        self.assertEqual(marks[0], marks[1])
+
+    def test_displaystyle_inside_table_wraps_without_tiny_text(self):
+        result = self.render(
+            "| 名称 | 公式 |\n| --- | --- |\n"
+            "| 计算记录 | $\\displaystyle " + EVALUATIONS + "$ |\n",
+            "手机舒适",
+        )
+        self.assertFalse(result["warnings"])
+        self.assertEqual(result["wrapped"], 1)
+        self.assertGreaterEqual(result["minTablePt"], 10)
+
+    def test_decimal_values_stay_together_in_narrow_columns(self):
+        result = self.render(
+            "| 检查方法 | 测量值 | 第一轮结果 | 第二轮结果 | 差异 |\n"
+            "| --- | ---: | ---: | ---: | ---: |\n"
+            "| 第一组记录 | +0.76543° | +0.1234567 | −0.2345678 | −0.1111111 |\n"
+            "| 第二组记录 | +1.65432° | +0.2345678 | −0.3456789 | −0.1111111 |\n",
+            "手机舒适",
+        )
+        self.assertEqual(result["stackedTables"], 0)
+        with pymupdf.open(result["output"]) as doc:
+            text = doc[0].get_text()
+            for value in ("+0.76543°", "+0.1234567", "−0.2345678", "−0.3456789"):
+                self.assertIn(value, text)
+            self.assertEqual(text.count("−0.1111111"), 2)
 
     def test_code_does_not_create_destinations(self):
         self.source.write_text("`[[#x]]`\n\n```\n[[#y]]\n```\n\n[[#z|阅读]]")

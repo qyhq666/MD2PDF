@@ -171,7 +171,7 @@ async ({math, title, room, a4}) => {
     fill.push(Math.round(100*height(content)/room))
     if(height(content)>room+1 || content.scrollWidth>W+2)throw Error('第 '+pages.length+' 页有内容溢出')
     const rect=content.getBoundingClientRect()
-    for(const el of content.querySelectorAll('svg,img,table,pre')){
+    for(const el of content.querySelectorAll(mathImage+',img,table,pre')){
       const box=el.getBoundingClientRect()
       const cell=el.closest('td,th,.record-field,li,blockquote')
       if(cell && el.matches('svg')){

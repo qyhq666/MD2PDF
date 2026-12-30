@@ -24,7 +24,6 @@ figure{line-height:0}
 #source>figure,.content>figure{padding:.24em 0}
 .content>.eq,#source>.eq{padding:.18em 0;line-height:1;text-align:center}
 .equation{display:block} mjx-container[jax="SVG"][display="true"]{margin:0!important}
-mjx-container svg{overflow:visible}
 .inline{font-size:.96em}
 pre,code{font: .87em/1.38 "DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace;color:#154e65;overflow-wrap:anywhere}
 code{background:#ebf3f6;border-radius:2pt;padding:0 .12em}
@@ -46,7 +45,7 @@ mjx-container[jax="SVG"]{direction:ltr}
 mjx-container[jax="SVG"][display="true"]{display:block;text-align:center}
 mjx-container[jax="SVG"]>svg{overflow:visible;min-width:1px}
 .content>.eq,#source>.eq{padding:.26em 0}
-.eq svg{vertical-align:middle!important}
+.eq mjx-container>svg{vertical-align:middle!important}
 
 /* Make the containing block, rather than the full page, the measure for math. */
 .inline{display:inline-block;vertical-align:baseline}

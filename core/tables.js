@@ -20,6 +20,37 @@ function stackTable(table, rows) {
   table.remove()
 }
 
+// Rebalance only grids where the browser split a number across lines.
+// Use the actual glyph widths, including signs and units, without shrinking
+// the type or taking space reserved for math in neighbouring columns.
+function fitNumericCells(rows, em, mathMinimum) {
+  const headers = [...rows[0].cells]
+  const minimum = headers.map((_, i) => mathMinimum?.[i] ?? 3 * em)
+  const range = document.createRange()
+  let split = false
+  for (const row of rows.slice(1)) {
+    for (const cell of row.cells) {
+      if (cell.children.length || !/^[+−-]?\d+(?:\.\d+)?(?:[eE][+−-]?\d+)?[°%]?$/.test(cell.textContent.trim())) continue
+      range.selectNodeContents(cell)
+      const rects = [...range.getClientRects()]
+      if (rects.length > 1) split = true
+      const width = rects.reduce((sum, rect) => sum + rect.width, 0)
+      const padding = boxWidth(cell) - innerWidthOf(cell)
+      minimum[cell.cellIndex] = Math.max(minimum[cell.cellIndex], width + padding + 1)
+    }
+  }
+  if (!split) return true
+  const widths = headers.map(boxWidth)
+  const remaining = widths.reduce((sum, w, i) => sum + w - minimum[i], 0)
+  if (remaining < 0) return false
+  const slack = widths.map((w, i) => Math.max(0, w - minimum[i]))
+  const total = slack.reduce((a,b) => a+b, 0)
+  headers.forEach((cell, i) => {
+    cell.style.width = (minimum[i] + (total ? remaining * slack[i] / total : 0)) + 'px'
+  })
+  return true
+}
+
 function arrangeTables(source) {
   let stacked = 0
   for (const table of source.querySelectorAll('table')) {
@@ -38,7 +69,7 @@ function arrangeTables(source) {
         const length = Array.from(cell.textContent.trim())
           .reduce((n,c) => n + (c.charCodeAt(0)>255 ? 1 : .6), 0)
         text = Math.max(text, length)
-        for (const svg of cell.querySelectorAll('[data-math] svg')) {
+        for (const svg of cell.querySelectorAll(mathImage)) {
           hasMath = true
           equation = Math.max(equation, boxWidth(svg))
         }
@@ -65,6 +96,10 @@ function arrangeTables(source) {
     if (!hasMath && columns===2 && rows.slice(1).some(r=>r.cells[0]?.querySelector('code') && r.cells[0].textContent.length>=14)) {
       rows[0].cells[0].style.width='43%'
       rows[0].cells[1].style.width='57%'
+    }
+    if (!fitNumericCells(rows, em, hasMath ? required : null)) {
+      stackTable(table, rows)
+      stacked++
     }
   }
   return stacked
