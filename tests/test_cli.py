@@ -50,6 +50,7 @@ class AgentCLI(unittest.TestCase):
             ["x.md", "--category", "/"],
             ["x.md", "--out", "dir", "--category", "x"],
             ["x.md", "--mode", "unknown"],
+            ["x.md", "--image-dir", "找不到"],
             [],
         ):
             with self.subTest(args=args):
@@ -61,6 +62,23 @@ class AgentCLI(unittest.TestCase):
         (self.root / "link").symlink_to(self.root.parent, target_is_directory=True)
         with self.assertRaises(ValueError):
             directory(self.root, "link/subdir")
+
+    def test_image_dir_from_calling_directory(self):
+        notes = self.root / "笔记"
+        notes.mkdir()
+        (notes / ".git").mkdir()
+        (notes / "记录.md").write_text("![图](../共享/插图.svg)")
+        images = self.root / "共享"
+        images.mkdir()
+        (images / "插图.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="20">'
+            '<rect width="50" height="20" fill="blue"/></svg>'
+        )
+        data = self.invoke(0, "笔记/记录.md", "--image-dir", "共享", "--out", "输出")
+        result = data["results"][0]
+        self.assertEqual(result["images"], 1)
+        self.assertEqual(result["image_dirs"], [str(images)])
+        self.assertFalse(result["warnings"])
 
     def test_folder_preserves_tree_shared_images_and_flat_option(self):
         src = self.root / "课程"

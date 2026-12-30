@@ -1,13 +1,11 @@
 """Local Markdown ingestion. Never writes into a note or its vault."""
 
 import base64
-import json
 import mimetypes
 import re
 import secrets
 from html import escape
 from pathlib import Path
-from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 from pygments import highlight
@@ -15,7 +13,8 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 
-IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".avif"}
+from .images import ImageLookup
+
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 # Protect code from all the Obsidian-specific substitutions.
 PARTS = re.compile(
@@ -34,68 +33,26 @@ PARTS = re.compile(
 
 
 class Note:
-    def __init__(self, path, root=None):
+    def __init__(self, path, root=None, image_dir=None):
         self.path = Path(path).resolve()
-        self.home = self.path.parent
-        # A selected folder can provide shared images to notes in its subfolders.
-        fallback = Path(root).resolve() if root else self.home
-        if not self.path.is_relative_to(fallback):
-            raise ValueError("笔记不在所选文件夹内")
-        self.vault = next(
-            (p for p in self.path.parents if (p / ".obsidian").is_dir()), fallback
-        )
+        self.lookup = ImageLookup(self.path, root, image_dir)
         self.prefix = "MD" + secrets.token_hex(10) + "X"
         self.tokens = []
         self.warnings = []
         self.images = []
         self.formulas = []
-        self.index = None
-        self.dirs = [
-            self.home / d
-            for d in ("img", "images", "assets", "attachments", "图片", "附件")
-        ]
-        try:
-            folder = json.loads((self.vault / ".obsidian/app.json").read_text()).get(
-                "attachmentFolderPath", ""
-            )
-            if folder:
-                self.dirs.insert(
-                    0, (self.home if folder.startswith("./") else self.vault) / folder
-                )
-        except (OSError, ValueError):
-            pass
 
     def locate(self, src):
-        name = unquote(src).replace("\\", "/")
-        if "://" in name or Path(name).is_absolute() or not name:
+        try:
+            return self.lookup.find(src)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.warnings.append(f"{exc} · {src}")
             return None
-        for base in (self.home, self.vault, *self.dirs):
-            p = (base / name).resolve()
-            if (
-                p.is_relative_to(self.vault)
-                and p.suffix.lower() in IMAGES
-                and p.is_file()
-            ):
-                return p
-        if self.index is None:
-            self.index = {}
-            for root, dirs, files in self.vault.walk():
-                dirs[:] = [
-                    d
-                    for d in dirs
-                    if not d.startswith(".") and not (root / d).is_symlink()
-                ]
-                for f in files:
-                    if Path(f).suffix.lower() in IMAGES and not (root / f).is_symlink():
-                        self.index.setdefault(f.casefold(), []).append(root / f)
-        choices = self.index.get(Path(name).name.casefold(), [])
-        return choices[0] if len(choices) == 1 else None
 
     def image(self, ref):
         name, _, size = ref.partition("|")
         p = self.locate(name.strip())
         if not p:
-            self.warnings.append("图片不存在、重名或超出笔记库范围：" + name)
             return '<span class="error">图片待检查 · ' + escape(name) + "</span>"
         self.images.append(str(p))
         uri = (

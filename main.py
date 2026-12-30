@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
 from core.batch import MARKDOWN, natural_key, output_dir, scan_notes
 from core.bookshelf import reader_url, remember, send
 from core.exporter import MODES
+from core.images import image_directory
 from core.library import (
     LIBRARY,
     ROOT,
@@ -264,13 +265,14 @@ class Scan(QThread):
 class Exports(QThread):
     update = Signal(str)
 
-    def __init__(self, paths, dest, mode, root=None, flat=False):
+    def __init__(self, paths, dest, mode, root=None, flat=False, image_dir=None):
         super().__init__()
         self.paths = paths
         self.dest = dest
         self.mode = mode
         self.root = root
         self.flat = flat
+        self.image_dir = image_dir
         self.reports = []
         self.errors = []
 
@@ -294,6 +296,7 @@ class Exports(QThread):
                         "--mode",
                         self.mode,
                         *(["--root", str(self.root)] if self.root else []),
+                        *(["--image-dir", str(self.image_dir)] if self.image_dir else []),
                     ],
                     cwd=ROOT,
                     capture_output=True,
@@ -1018,9 +1021,6 @@ class Library(QMainWindow):
                 True,
             )
         )
-        b.addWidget(
-            label("自动查找本地图片，保留公式、代码高亮和章节书签。", "muted", True)
-        )
         default = self.current() or next(
             (
                 x
@@ -1038,6 +1038,30 @@ class Library(QMainWindow):
         b.addWidget(c)
         b.addWidget(label("阅读版式", "muted"))
         b.addWidget(m)
+        images = QLineEdit()
+        images.setObjectName("imageDir")
+        images.setClearButtonEnabled(True)
+        images.setPlaceholderText("自动查找，或选择额外图片目录")
+        images.setToolTip("优先读取笔记里的相对路径。图片在项目外时，可另选文件夹。")
+
+        def choose_images():
+            folder = QFileDialog.getExistingDirectory(
+                d, "选择图片文件夹", images.text() or str(root or paths[0].parent)
+            )
+            if folder:
+                images.setText(folder)
+                images.setCursorPosition(0)
+
+        def accept():
+            try:
+                value = images.text().strip()
+                d.image_dir = image_directory(value) if value else None
+            except (OSError, RuntimeError, ValueError) as exc:
+                warn(d, exc)
+                return
+            d.accept()
+
+        row(b, images, button("图片文件夹", choose_images, icon="folder.svg"))
         tree = QCheckBox("在所选分类下保留子文件夹结构")
         tree.setChecked(self.cfg.get("tree", True))
         if root:
@@ -1045,7 +1069,7 @@ class Library(QMainWindow):
         auto = QCheckBox("完成后打开所在文件夹")
         auto.setChecked(self.cfg.get("open", True))
         b.addWidget(auto)
-        row(b, None, button("取消", d.reject), button("开始导出", d.accept, "primary"))
+        row(b, None, button("取消", d.reject), button("开始导出", accept, "primary"))
         if not d.exec():
             return
         self.cfg.update(
@@ -1062,6 +1086,7 @@ class Library(QMainWindow):
             m.currentText(),
             root,
             not tree.isChecked(),
+            image_dir=d.image_dir,
         )
         self.worker.update.connect(self.status.setText)
         self.worker.finished.connect(self.finished)

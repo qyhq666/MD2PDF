@@ -237,7 +237,14 @@ class Desktop(unittest.TestCase):
         w = self.window
         src = ui.LIBRARY / "来源"
         (src / "资料").mkdir(parents=True)
-        (src / "资料/第一节.md").write_text("# 第一节")
+        (src / ".git").mkdir()
+        images = ui.LIBRARY / "共享"
+        images.mkdir()
+        (images / "图.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40">'
+            '<circle r="10" cx="20" cy="20"/></svg>'
+        )
+        (src / "资料/第一节.md").write_text("# 第一节\n\n![[../../共享/图.svg]]")
         (ui.LIBRARY / "输出").mkdir()
         w.refresh(True, "输出")
         errors = []
@@ -253,6 +260,10 @@ class Desktop(unittest.TestCase):
                 self.assertTrue(tree.isChecked())
                 auto.setChecked(False)
                 buttons = {b.text(): b for b in d.findChildren(ui.QPushButton)}
+                field = d.findChild(ui.QLineEdit, "imageDir")
+                self.assertEqual(field.text(), "")
+                buttons["图片文件夹"].click()
+                self.assertEqual(field.text(), str(images))
                 buttons["开始导出"].click()
             except Exception as exc:
                 errors.append(exc)
@@ -261,7 +272,9 @@ class Desktop(unittest.TestCase):
                     d.reject()
 
         with (
-            patch.object(ui.QFileDialog, "getExistingDirectory", return_value=str(src)),
+            patch.object(
+                ui.QFileDialog, "getExistingDirectory", side_effect=[str(src), str(images)]
+            ),
             patch.object(ui, "warn") as warn,
         ):
             QTimer.singleShot(0, configure)
@@ -273,3 +286,5 @@ class Desktop(unittest.TestCase):
         self.assertEqual(w.current(), "输出")
         self.assertEqual(w.selected_path(), ui.LIBRARY / "输出/资料/第一节.pdf")
         self.assertTrue(w.selected_path().is_file())
+        self.assertIn("1 张图片", w.status.text())
+        self.assertNotIn(str(images), self.conf.read_text())

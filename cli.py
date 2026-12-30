@@ -7,6 +7,7 @@ from pathlib import Path
 
 from core.batch import output_dir, scan_notes
 from core.exporter import export
+from core.images import image_directory
 from core.library import LIBRARY, directory
 
 PRESETS = {"compact": "手机紧凑", "comfortable": "手机舒适", "a4": "A4 打印"}
@@ -24,6 +25,9 @@ def parse_args(argv):
         allow_abbrev=False,
     )
     parser.add_argument("sources", nargs="+", type=Path, metavar="笔记或文件夹")
+    parser.add_argument(
+        "--image-dir", type=Path, metavar="目录", help="为本次导出额外指定图片文件夹"
+    )
     parser.add_argument(
         "--flat", action="store_true", help="递归导出时将所有 PDF 放在同一目录"
     )
@@ -46,10 +50,10 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
-def convert(source, dest, mode, root=None):
+def convert(source, dest, mode, root=None, image_dir=None):
     if not source.is_file():
         raise ValueError(f"找不到笔记或路径不是普通文件 {source}")
-    report = export(source, dest, PRESETS[mode], root=root)
+    report = export(source, dest, PRESETS[mode], root=root, image_dir=image_dir)
     return {
         "ok": True,
         "source": str(source),
@@ -73,6 +77,8 @@ def convert(source, dest, mode, root=None):
 def main(argv):
     try:
         args = parse_args(argv)
+        if args.image_dir:
+            args.image_dir = image_directory(args.image_dir)
         dest = (
             args.out.expanduser().resolve()
             if args.out
@@ -116,7 +122,7 @@ def main(argv):
         for src in notes:
             try:
                 folder = output_dir(dest, src, root, args.flat)
-                record(convert(src, folder, args.mode, root))
+                record(convert(src, folder, args.mode, root, args.image_dir))
             except Exception as exc:
                 record({"ok": False, "source": str(src), "error": str(exc)})
 
