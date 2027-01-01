@@ -1,14 +1,23 @@
-# MD2PDF
+# MD2PDF · Markdown 转 PDF 与 Obsidian 笔记导出
 
-把同一份 Markdown 或 Obsidian 笔记导出成适合手机竖屏阅读、平板整页阅读和 A4 打印的 PDF。可在 Linux 桌面整理资料、预览文档，也可以用命令行批量转换。
+[English](docs/README.en.md) · [安装与试用](#快速开始) · [批量导出与合并](#整套导出与合并) · [命令行](#命令行和-agent) · [示例笔记](examples/阅读进度.md)
 
-![使用虚构阅读记录演示分类和手机 PDF 预览](docs/preview.png)
+**同一份笔记，手机上竖屏阅读，平板上整页查看，也能用 A4 纸打印。** MD2PDF 是一款独立的 Linux 桌面工具，也提供命令行。转换在本机完成，无需打开 Obsidian，原始 Markdown 和图片保持不变。
 
-- **公式与图片**　使用本地 MathJax 排版公式，支持 Obsidian 图片嵌入和相对路径。长公式尽量分行，宽表格可按行展开。
-- **目录与分页**　从标题生成分层书签，保留笔记内跳转。A4 版能给已有目录补上打印页码。
-- **文件夹导出**　一次选择整套笔记，递归转换各级目录中的 Markdown，可保留原有子目录结构。导出遇到重名会自动编号。
-- **本地资料库**　按分类搜索、预览和管理 PDF。多选后可调整顺序、为合集命名、选择保存位置和是否保留原件。
-- **手动传书**　可将选中的 PDF 发送到同一局域网内的 Readio 书架。导出和传书分别操作。
+*Offline Markdown to PDF converter for Obsidian notes on Linux. Export phone-sized or A4 PDFs with LaTeX math, local images and clickable bookmarks.*
+
+| 手机紧凑版 · 100 × 190 mm | A4 打印版 · 210 × 297 mm |
+| :---: | :---: |
+| <img src="docs/phone.png" width="284" alt="手机竖屏 PDF 首页，含插图、表格和分行公式"> | <img src="docs/a4.png" width="382" alt="同一份笔记的 A4 整页 PDF，目录标注了打印页码"> |
+
+上图是[同一份 Markdown](examples/阅读进度.md) 实际导出的首页。手机版分为两页，点击「下周安排」可跳到第二页。A4 版将整篇内容排在一页内。
+
+## 适合哪些笔记
+
+- **数学与工程笔记**　用本地 MathJax 渲染 LaTeX 公式。长公式尽量分行，窄屏中的宽表格可按行展开。
+- **带图的 Obsidian 笔记**　识别 `![[图片.png]]`、相对路径和附件目录。标题生成分层 PDF 书签，文内目录支持点击跳转。
+- **整套讲义与习题**　递归导出文件夹，保留子目录。选中多份 PDF 后可调整章节顺序、合并成册，默认保留分章文件。
+- **离线阅读与整理**　在桌面资料库里分类、搜索和预览 PDF。使用 Readio 的读者还可手动通过局域网传书。
 
 ## 快速开始
 
@@ -23,14 +32,24 @@ sudo apt install git python3.12-venv fonts-noto-cjk libxcb-cursor0 libgl1 libegl
 在有写入权限的目录中安装。首次安装需要联网，日常转换可离线完成。
 
 ```bash
-git clone https://github.com/qyhq666/MD2PDF.git
-cd MD2PDF
+git clone https://github.com/qyhq666/obsidian-markdown-to-pdf.git
+cd obsidian-markdown-to-pdf
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ./run.sh
 ```
 
-打开资料库后，点击「导出 Markdown」，选择 [示例笔记](examples/阅读进度.md)，再选分类和版式。也可以把笔记拖进窗口。右侧可翻页预览，点击目录跳转，右键或 `Alt+左箭头` 返回。双击文件会打开系统阅读器。
+打开资料库后，点击「导出 Markdown」，选择 [示例笔记](examples/阅读进度.md)，版式选「手机紧凑」，再点击「开始导出」。也可以把笔记直接拖进窗口。
+
+只想先试命令行时，安装依赖后直接运行下面的命令即可。首次导出的文件位于 `PDF/手机版/阅读进度.pdf`，重名时自动编号。
+
+```bash
+./md2pdf "examples/阅读进度.md" --mode compact --category "手机版"
+```
+
+![MD2PDF 桌面资料库，多选文档后可合并 PDF，右侧显示手机页面预览](docs/preview.png)
+
+右侧可翻页预览，点击目录跳转，右键或 `Alt+左箭头` 返回。双击文件会打开系统阅读器。
 
 左下角 **A− / A＋** 可调整界面字号，点击中间的字号恢复自动。快捷键为 `Ctrl+-`、`Ctrl++` 和 `Ctrl+0`。界面字号不影响 PDF。
 
@@ -122,12 +141,16 @@ python3.12 -m venv .venv
 
 ## 开发与测试
 
+桌面入口在 [main.py](main.py)，命令行入口在 [cli.py](cli.py)。[core/](core/) 负责笔记和图片解析、公式排版、分页与 PDF 生成，[styles/](styles/) 分别存放桌面界面和打印样式。
+
 ```bash
 .venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 桌面测试使用临时资料库，传书测试只连接本机模拟服务。运行测试需要允许本机回环连接和浏览器子进程。依赖版本见 [requirements.txt](requirements.txt)。
 
-## 第三方资源
+遇到排版问题时，请在 [Issues](https://github.com/qyhq666/obsidian-markdown-to-pdf/issues) 附上复现问题所需的最小示例、所选版式和系统版本。请先去掉个人路径、私有笔记内容和局域网地址。
+
+## 许可证与第三方资源
 
 [本地公式渲染脚本](assets/es5/tex-svg-full.js) 来自 [MathJax 3.2.2](https://www.npmjs.com/package/mathjax/v/3.2.2)，原样保留，适用 [Apache License 2.0](assets/LICENSE)。该许可仅对应随附的第三方资源。Python 依赖通过 pip 单独安装，使用和再分发时请分别核对其许可，尤其是 PyMuPDF 和 PySide6。项目自身尚未指定许可证。
